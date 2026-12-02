@@ -106,14 +106,14 @@ static uint16_t get_and_clear_magic_word(void)
 	 * PWREN and BKPEN bits in the RCC_APB1ENR register
 	 */
 	SET_BIT(RCC->APB1ENR, RCC_APB1ENR_BKPEN | RCC_APB1ENR_PWREN);
-	uint16_t value = READ_REG(BKP->DR4);
+	uint16_t value = READ_REG(BOOT_MAGIC_DR(BOOT_MAGIC_BKP_DR));
 	if (value) {
 
 		/* Enable write access to the backup registers and the
 		 * RTC.
 		 */
 		SET_BIT(PWR->CR, PWR_CR_DBP);
-		WRITE_REG(BKP->DR4, 0x0000);
+		WRITE_REG(BOOT_MAGIC_DR(BOOT_MAGIC_BKP_DR), 0x0000);
 		CLEAR_BIT(PWR->CR, PWR_CR_DBP);
 	}
 	CLEAR_BIT(RCC->APB1ENR, RCC_APB1ENR_BKPEN | RCC_APB1ENR_PWREN);
@@ -193,16 +193,16 @@ void Reset_Handler(void)
 		(funct_ptr) *(volatile uint32_t *) (USER_PROGRAM + 0x04);
 
 	/* If:
-	 *  - PB2 (BOOT 1 pin) is HIGH or
+	 *  - the boot key is pressed (default: PB2, the BOOT1 pin, is HIGH) or
 	 *  - no User Code is uploaded to the MCU or
 	 *  - a magic word was stored in the battery-backed RAM
 	 *    registers from the Arduino IDE
 	 * then enter HID bootloader...
 	 */
-	if ((magic_word == 0x424C) ||
-		READ_BIT(GPIOB->IDR, GPIO_IDR_IDR2) ||
+	if ((magic_word == BOOT_MAGIC_VALUE) ||
+		BOOT_KEY_PRESSED() ||
 		(check_user_code(USER_PROGRAM) == false)) {
-		if (magic_word == 0x424C) {
+		if (magic_word == BOOT_MAGIC_VALUE) {
 
 			/* If a magic word was stored in the
 			 * battery-backed RAM registers from the

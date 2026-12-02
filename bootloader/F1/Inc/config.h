@@ -1,7 +1,100 @@
 #ifndef __CONFIG_H
 #define __CONFIG_H
 
-#if defined TARGET_MAPLE_MINI
+/*
+ * Generic board configuration
+ * ---------------------------
+ * Build with -DBOOT_BOARD_CONFIG=\"/path/to/board.h\" (see "make board") and
+ * the board header only has to define plain macros, see Boards/tridrive.h:
+ *
+ *   BOOT_LED_PORT / BOOT_LED_PIN / BOOT_LED_ACTIVE     status LED (optional)
+ *   BOOT_KEY_PORT / BOOT_KEY_PIN / BOOT_KEY_ACTIVE     key that forces the bootloader (optional)
+ *   BOOT_KEY_PULL                                      BOOT_PULL_NONE / BOOT_PULL_UP / BOOT_PULL_DOWN
+ *   BOOT_DISC_PORT / BOOT_DISC_PIN / BOOT_DISC_LEVEL   pin driven at start for a USB D+ pull-up switch (optional)
+ *   BOOT_MAGIC_BKP_DR / BOOT_MAGIC_VALUE               backup register and value that the
+ *                                                      application writes to request the bootloader
+ *
+ * PORT is the letter of the GPIO port (A, B, C ...), PIN is 0..15, ACTIVE is the logic level
+ * (1 = high, 0 = low) of the "on" / "pressed" state.
+ */
+#define BOOT_PULL_NONE		0
+#define BOOT_PULL_UP		1
+#define BOOT_PULL_DOWN		2
+
+#define BOOT_CAT_(a, b)		a##b
+#define BOOT_CAT(a, b)		BOOT_CAT_(a, b)
+#define BOOT_GPIO(port)		BOOT_CAT(GPIO, port)
+#define BOOT_GPIO_CLOCK(port)	BOOT_CAT(BOOT_CAT(RCC_APB2ENR_IOP, port), EN)
+
+/* CNF[1:0] MODE[1:0] nibbles of the CRL / CRH registers */
+#define BOOT_MODE_OUT_PP	0x3u	/* push-pull output, 50 MHz */
+#define BOOT_MODE_IN_FLOAT	0x4u
+#define BOOT_MODE_IN_PULL	0x8u	/* input with pull-up / pull-down */
+
+#define BOOT_GPIO_SET_MODE(port, pin, mode) do { \
+	volatile uint32_t *reg_ = ((pin) < 8) ? &BOOT_GPIO(port)->CRL : &BOOT_GPIO(port)->CRH; \
+	MODIFY_REG(*reg_, 0xFu << (((pin) & 7) * 4), (uint32_t) (mode) << (((pin) & 7) * 4)); \
+} while (0)
+#define BOOT_GPIO_SET(port, pin)	WRITE_REG(BOOT_GPIO(port)->BSRR, 1u << (pin))
+#define BOOT_GPIO_CLEAR(port, pin)	WRITE_REG(BOOT_GPIO(port)->BRR, 1u << (pin))
+
+#if defined BOOT_BOARD_CONFIG
+	#include BOOT_BOARD_CONFIG
+
+	#ifdef BOOT_LED_PORT
+		#define LED1_CLOCK	BOOT_GPIO_CLOCK(BOOT_LED_PORT)
+		#define LED1_MODE	BOOT_GPIO_SET_MODE(BOOT_LED_PORT, BOOT_LED_PIN, BOOT_MODE_OUT_PP)
+		#if BOOT_LED_ACTIVE
+			#define LED1_ON		BOOT_GPIO_SET(BOOT_LED_PORT, BOOT_LED_PIN)
+			#define LED1_OFF	BOOT_GPIO_CLEAR(BOOT_LED_PORT, BOOT_LED_PIN)
+		#else
+			#define LED1_ON		BOOT_GPIO_CLEAR(BOOT_LED_PORT, BOOT_LED_PIN)
+			#define LED1_OFF	BOOT_GPIO_SET(BOOT_LED_PORT, BOOT_LED_PIN)
+		#endif
+	#endif
+
+	#ifdef BOOT_DISC_PORT
+		/* Optional USB D+ pull-up switch. The pin is driven to BOOT_DISC_LEVEL (default 0, as
+		 * the upstream boards do) when the bootloader starts and is never changed later.
+		 * led.c runs DISC_LOW for that, the name is kept from the upstream boards. */
+		#ifndef BOOT_DISC_LEVEL
+		#define BOOT_DISC_LEVEL	0
+		#endif
+		#define DISC_CLOCK	BOOT_GPIO_CLOCK(BOOT_DISC_PORT)
+		#define DISC_MODE	BOOT_GPIO_SET_MODE(BOOT_DISC_PORT, BOOT_DISC_PIN, BOOT_MODE_OUT_PP)
+		#if BOOT_DISC_LEVEL
+			#define DISC_HIGH	BOOT_GPIO_CLEAR(BOOT_DISC_PORT, BOOT_DISC_PIN)
+			#define DISC_LOW	BOOT_GPIO_SET(BOOT_DISC_PORT, BOOT_DISC_PIN)
+		#else
+			#define DISC_HIGH	BOOT_GPIO_SET(BOOT_DISC_PORT, BOOT_DISC_PIN)
+			#define DISC_LOW	BOOT_GPIO_CLEAR(BOOT_DISC_PORT, BOOT_DISC_PIN)
+		#endif
+	#endif
+
+	#ifdef BOOT_KEY_PORT
+		#define BOOT_KEY_CLOCK	BOOT_GPIO_CLOCK(BOOT_KEY_PORT)
+		#if BOOT_KEY_PULL == BOOT_PULL_NONE
+			#define BOOT_KEY_INIT() BOOT_GPIO_SET_MODE(BOOT_KEY_PORT, BOOT_KEY_PIN, BOOT_MODE_IN_FLOAT)
+		#else
+			#define BOOT_KEY_INIT() do { \
+				BOOT_GPIO_SET_MODE(BOOT_KEY_PORT, BOOT_KEY_PIN, BOOT_MODE_IN_PULL); \
+				if (BOOT_KEY_PULL == BOOT_PULL_UP) { \
+					BOOT_GPIO_SET(BOOT_KEY_PORT, BOOT_KEY_PIN); \
+				} else { \
+					BOOT_GPIO_CLEAR(BOOT_KEY_PORT, BOOT_KEY_PIN); \
+				} \
+			} while (0)
+		#endif
+		#define BOOT_KEY_PRESSED() \
+			(((BOOT_GPIO(BOOT_KEY_PORT)->IDR >> (BOOT_KEY_PIN)) & 1u) == (BOOT_KEY_ACTIVE))
+	#else
+		/* No key: only the magic word or a missing application enters the bootloader */
+		#define BOOT_KEY_CLOCK	0
+		#define BOOT_KEY_INIT()
+		#define BOOT_KEY_PRESSED() 0
+	#endif
+
+#elif defined TARGET_MAPLE_MINI
 	#define LED1_CLOCK		RCC_APB2ENR_IOPBEN
 	#define LED1_BIT_0		//CLEAR_BIT(GPIOB->CRL, GPIO_CRL_CNF1_0)
 	#define LED1_BIT_1		//CLEAR_BIT(GPIOB->CRL, GPIO_CRL_CNF1_1)
@@ -194,5 +287,23 @@
 #ifndef DISC_HIGH
 #define DISC_HIGH
 #endif
+
+/* Defaults for the boards above: PB2 (BOOT1) high = enter the bootloader */
+#ifndef BOOT_KEY_CLOCK
+#define BOOT_KEY_CLOCK			RCC_APB2ENR_IOPBEN
+#endif
+#ifndef BOOT_KEY_PRESSED
+#define BOOT_KEY_PRESSED()		(READ_BIT(GPIOB->IDR, GPIO_IDR_IDR2) != 0)
+#endif
+
+/* Backup register and value that the application writes to request the bootloader */
+#ifndef BOOT_MAGIC_BKP_DR
+#define BOOT_MAGIC_BKP_DR		4
+#endif
+#ifndef BOOT_MAGIC_VALUE
+#define BOOT_MAGIC_VALUE		0x424C
+#endif
+#define BOOT_MAGIC_DR_(n)		(BKP->DR##n)
+#define BOOT_MAGIC_DR(n)		BOOT_MAGIC_DR_(n)
 
 #endif

@@ -105,6 +105,22 @@ After compiling, the binary file can be found in:
 
 ```[YOUR_HDD_PATH]\STM32_HID_bootloader\bootloader\F4\build\hid_bootloader.bin```
 
+### Custom board without touching the code (STM32F10x)
+Instead of adding another `#elif` to `config.h`, describe the board in a small header of plain macros and pass it to `make board`:
+```
+make board BOARD_CONFIG=Boards/tridrive.h
+```
+The path can point anywhere (it is made absolute), so the board file can live in the application repository. All macros are optional:
+
+| Macro | Meaning |
+|---|---|
+| `BOOT_LED_PORT` `BOOT_LED_PIN` `BOOT_LED_ACTIVE` | status LED: port letter (`A`..`E`), pin 0..15, level that turns it on |
+| `BOOT_KEY_PORT` `BOOT_KEY_PIN` `BOOT_KEY_ACTIVE` `BOOT_KEY_PULL` | key that forces the bootloader: pressed level, pull `BOOT_PULL_NONE` / `BOOT_PULL_UP` / `BOOT_PULL_DOWN`. Without a key only the magic word or a missing application enters the bootloader |
+| `BOOT_DISC_PORT` `BOOT_DISC_PIN` `BOOT_DISC_LEVEL` | pin driven at start for a USB D+ pull-up switch (default level 0) |
+| `BOOT_MAGIC_BKP_DR` `BOOT_MAGIC_VALUE` | backup register (default 4) and value (default 0x424C) the application writes before a reset to request the bootloader |
+
+`make board` builds with `-Os -flto` and fails if the binary is larger than 2048 bytes (the bootloader area). The existing `generic-*` / `maple-mini` targets still work and produce the same binaries as before (apart from `-flto` now being on).
+
 ### Screenshot
 
 <p align="center">

@@ -27,6 +27,8 @@ vpath %.c $(sort $(dir $(C_SRCS)))
 OBJS = $(addprefix $(BUILD_DIR)/,$(notdir $(C_SRCS:.c=.o)))
 
 CFLAGS += -mcpu=cortex-m3 -mthumb -Wall -Os
+# -flto saves ~70 bytes, the bootloader has to fit in 2 KB
+CFLAGS += -flto
 CFLAGS += -std=gnu99
 CFLAGS += -fno-common -static
 CFLAGS += -specs=nano.specs -specs=nosys.specs
@@ -66,11 +68,31 @@ BIN_DIR = bootloader_only_binaries
 
 program: $(BUILD_DIR)/$(TARGET).hex
 	$(FLASH) write $(BUILD_DIR)/$(TARGET).bin 0x8000000
-.PHONY: all build output info size clean flash
+.PHONY: all build output info size clean flash board check_board build_board check_size
 
 all: $(SRCS) clean gccversion output info size
 
 maple-mini: $(SRCS) clean gccversion build_maple-mini copy_maple_mini info size
+# Any board described by a header of BOOT_* macros (see Inc/config.h and Boards/tridrive.h):
+#   make board BOARD_CONFIG=Boards/tridrive.h
+BOARD_CONFIG ?=
+BIN_LIMIT = 2048
+
+board: $(SRCS) clean gccversion check_board build_board info size check_size
+
+check_board:
+	$(Q)test -n "$(BOARD_CONFIG)" || { echo "usage: make board BOARD_CONFIG=path/to/board.h"; exit 1; }
+	$(Q)test -f "$(BOARD_CONFIG)" || { echo "$(BOARD_CONFIG): no such file"; exit 1; }
+
+build_board: TARGETFLAGS= -DBOOT_BOARD_CONFIG=\"$(abspath $(BOARD_CONFIG))\"
+build_board: LINKER_SCRIPT=STM32F103C8T6.ld
+build_board: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
+
+check_size:
+	$(Q)s=$$(stat -c %s $(BUILD_DIR)/$(TARGET).bin); \
+	if [ $$s -gt $(BIN_LIMIT) ]; then echo "ERROR: $(TARGET).bin is $$s bytes, limit is $(BIN_LIMIT)"; exit 1; \
+	else echo "OK: $(TARGET).bin is $$s bytes (limit $(BIN_LIMIT))"; fi
+
 generic-pc13: $(SRCS) clean gccversion build_generic-pc13 copy_generic-pc13 info size
 generic-pd2: $(SRCS) clean gccversion build_generic-pd2 copy_generic-pd2 info size
 generic-pd1: $(SRCS) clean gccversion build_generic-pd1 copy_generic-pd1 info size
