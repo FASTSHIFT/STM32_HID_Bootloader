@@ -83,10 +83,17 @@ static bool check_flash_complete(void)
 		return true;
 	}
 	if (UploadStarted == false) {
-		LED1_ON;
-		delay(200000L);
-		LED1_OFF;
-		delay(200000L);
+
+		/* Waiting for the host: three short flashes and a pause, so the
+		 * bootloader is easy to tell from a blinking application
+		 */
+		for (int i = 0; i < 3; i++) {
+			LED1_ON;
+			delay(BOOT_BLINK_UNIT);
+			LED1_OFF;
+			delay(BOOT_BLINK_UNIT);
+		}
+		delay(BOOT_BLINK_UNIT * 6);
 	}
 	return false;
 }

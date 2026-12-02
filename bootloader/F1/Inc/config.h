@@ -296,6 +296,11 @@
 #define BOOT_KEY_PRESSED()		(READ_BIT(GPIOB->IDR, GPIO_IDR_IDR2) != 0)
 #endif
 
+/* Length of one LED flash while the bootloader waits for the host, in delay() loops */
+#ifndef BOOT_BLINK_UNIT
+#define BOOT_BLINK_UNIT			1000000L
+#endif
+
 /* Backup register and value that the application writes to request the bootloader */
 #ifndef BOOT_MAGIC_BKP_DR
 #define BOOT_MAGIC_BKP_DR		4
