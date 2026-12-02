@@ -60,7 +60,8 @@ typedef void (*funct_ptr)(void);
 void Reset_Handler(void);
 
 /* Minimal initial Flash-based vector table */
-uint32_t *VectorTable[] __attribute__((section(".isr_vector"))) = {
+/* 'used': with -flto nothing references the table and it would be dropped */
+uint32_t *VectorTable[] __attribute__((used, section(".isr_vector"))) = {
 
 	/* Initial stack pointer (MSP) */
 	(uint32_t *) SRAM_END,

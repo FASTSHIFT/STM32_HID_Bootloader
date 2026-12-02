@@ -89,6 +89,8 @@ build_board: LINKER_SCRIPT=STM32F103C8T6.ld
 build_board: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin
 
 check_size:
+	$(Q)v=$$(od -An -tx4 -N4 $(BUILD_DIR)/$(TARGET).bin | tr -d ' '); \
+	if [ "$$v" != "20005000" ]; then echo "ERROR: $(TARGET).bin does not start with the vector table (first word $$v)"; exit 1; fi
 	$(Q)s=$$(stat -c %s $(BUILD_DIR)/$(TARGET).bin); \
 	if [ $$s -gt $(BIN_LIMIT) ]; then echo "ERROR: $(TARGET).bin is $$s bytes, limit is $(BIN_LIMIT)"; exit 1; \
 	else echo "OK: $(TARGET).bin is $$s bytes (limit $(BIN_LIMIT))"; fi
